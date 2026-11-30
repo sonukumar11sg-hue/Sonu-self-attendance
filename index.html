@@ -1,0 +1,264 @@
+
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sonu Attendance & Work Diary</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f1f5f9;font-family:Arial,sans-serif;color:#172033}
+header{background:#123b68;color:white;padding:20px;text-align:center}
+header h2{margin:0 0 6px}
+.container{max-width:650px;margin:auto;padding:14px}
+.card{background:white;padding:16px;border-radius:14px;margin-bottom:14px;box-shadow:0 2px 8px #0001}
+h3{margin-top:0;color:#174b7d}
+label{display:block;font-weight:bold;margin:12px 0 6px}
+input,select,textarea{width:100%;padding:12px;border:1px solid #ccd5df;border-radius:8px;font-size:16px}
+textarea{min-height:75px}
+button{border:0;border-radius:8px;padding:12px 14px;font-size:15px;font-weight:bold;margin:4px 2px;cursor:pointer}
+.primary{background:#1769aa;color:white;width:100%;margin-top:16px}
+.green{background:#16834b;color:white}
+.red{background:#c93636;color:white}
+.blue{background:#1769aa;color:white}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{background:#eaf3fc;padding:13px;border-radius:10px}
+.stat b{display:block;font-size:21px;margin-top:6px}
+.record{border:1px solid #dce3eb;padding:12px;border-radius:10px;margin:10px 0}
+.record img{max-width:100%;max-height:150px;display:block;margin-top:8px}
+.small{color:#65748b;font-size:13px}
+@media print{
+.no-print{display:none!important}
+body{background:white}
+.card{box-shadow:none;border:1px solid #ddd}
+}
+</style>
+</head>
+<body>
+<header>
+<h2>SONU GAUD</h2>
+<div>Self Attendance & Work Diary</div>
+</header>
+
+<div class="container">
+<div class="card">
+<h3>📊 मेरा पूरा हिसाब</h3>
+<div class="stats">
+<div class="stat">कुल हाजिरी<b id="days">0</b></div>
+<div class="stat">कुल कमाई<b id="earned">₹0</b></div>
+<div class="stat">कुल Advance<b id="advance">₹0</b></div>
+<div class="stat">बाकी रकम<b id="balance">₹0</b></div>
+</div>
+</div>
+
+<div class="card no-print">
+<h3>📝 रोज की हाजिरी भरें</h3>
+<label>तारीख</label>
+<input type="date" id="date">
+
+<label>काम की स्थिति</label>
+<select id="status">
+<option value="present">Present (पूरा दिन)</option>
+<option value="half">Half Day</option>
+<option value="absent">Absent</option>
+</select>
+
+<label>काम का नाम / कंपनी</label>
+<input id="work" placeholder="जैसे Glass Cleaning">
+
+<label>काम का पूरा विवरण</label>
+<textarea id="details" placeholder="आज कहाँ और क्या काम किया?"></textarea>
+
+<label>दैनिक मजदूरी (₹)</label>
+<input type="number" id="wage" value="1500">
+
+<label>Overtime घंटे</label>
+<input type="number" id="ot" value="0" min="0" step="0.5">
+
+<label>Overtime प्रति घंटा (₹)</label>
+<input type="number" id="otrate" value="100">
+
+<label>आज लिया Advance (₹)</label>
+<input type="number" id="adv" value="0">
+
+<label>काम की फोटो</label>
+<input type="file" id="photo" accept="image/*">
+
+<button class="primary" onclick="save()">💾 हाजिरी सेव करें</button>
+</div>
+
+<div class="card">
+<h3>📅 महीने का हिसाब</h3>
+<input type="month" id="month" class="no-print" onchange="render()">
+<div id="summary"></div>
+</div>
+
+<div class="card">
+<h3>📒 मेरी Attendance Diary</h3>
+<div id="records"></div>
+</div>
+
+<div class="card no-print">
+<h3>📥 रिपोर्ट और बैकअप</h3>
+<button class="green" onclick="csv()">Excel/CSV डाउनलोड</button>
+<button class="blue" onclick="window.print()">PDF / Print</button>
+<button class="blue" onclick="backup()">Backup डाउनलोड</button>
+<input type="file" id="restoreFile" accept=".json" onchange="restore(event)">
+<div class="small">बैकअप से अपना डेटा दोबारा वापस ला सकते हैं।</div>
+</div>
+</div>
+
+<script>
+let data=JSON.parse(localStorage.getItem('sonuDiary')||'[]');
+let editing=null;
+const $=id=>document.getElementById(id);
+$('date').value=new Date().toLocaleDateString('en-CA');
+$('month').value=new Date().toISOString().slice(0,7);
+
+function money(n){return '₹'+Number(n||0).toLocaleString('en-IN')}
+
+function saveData(){
+localStorage.setItem('sonuDiary',JSON.stringify(data));
+render();
+}
+
+function save(){
+let date=$('date').value;
+if(!date){alert('तारीख चुनें');return}
+if(data.some((x,i)=>x.date===date&&i!==editing)){
+alert('इस तारीख की हाजिरी पहले से है। पुरानी एंट्री Edit करें।');return;
+}
+let file=$('photo').files[0];
+let finish=photo=>{
+let wage=+$('wage').value||0;
+let ot=+$('ot').value||0;
+let rate=+$('otrate').value||0;
+let status=$('status').value;
+let factor=status==='present'?1:status==='half'?0.5:0;
+let earned=wage*factor+ot*rate;
+let item={
+date,status,work:$('work').value,
+details:$('details').value,wage,ot,rate,
+advance:+$('adv').value||0,
+earned,photo:photo||''
+};
+if(editing!==null){
+if(!item.photo)item.photo=data[editing].photo;
+data[editing]=item;
+}else data.push(item);
+data.sort((a,b)=>b.date.localeCompare(a.date));
+editing=null;
+$('photo').value='';
+$('work').value='';
+$('details').value='';
+$('ot').value=0;
+$('adv').value=0;
+$('status').value='present';
+$('date').value=new Date().toLocaleDateString('en-CA');
+saveData();
+alert('हाजिरी सेव हो गई!');
+};
+if(file){
+let reader=new FileReader();
+reader.onload=e=>finish(e.target.result);
+reader.readAsDataURL(file);
+}else finish('');
+}
+
+function edit(i){
+let x=data[i];editing=i;
+$('date').value=x.date;
+$('status').value=x.status;
+$('work').value=x.work;
+$('details').value=x.details;
+$('wage').value=x.wage;
+$('ot').value=x.ot;
+$('otrate').value=x.rate;
+$('adv').value=x.advance;
+window.scrollTo(0,0);
+}
+
+function del(i){
+if(confirm('क्या यह हाजिरी डिलीट करनी है?')){
+data.splice(i,1);saveData();
+}
+}
+
+function render(){
+let list=data.filter(x=>!$('month').value||x.date.startsWith($('month').value));
+let days=list.reduce((s,x)=>s+(x.status==='present'?1:x.status==='half'?.5:0),0);
+let earned=list.reduce((s,x)=>s+x.earned,0);
+let advance=list.reduce((s,x)=>s+x.advance,0);
+$('days').textContent=days;
+$('earned').textContent=money(earned);
+$('advance').textContent=money(advance);
+$('balance').textContent=money(earned-advance);
+
+$('summary').innerHTML=
+'कुल रिकॉर्ड: '+list.length+'<br>कुल Overtime: '+
+list.reduce((s,x)=>s+x.ot,0)+' घंटे<br>कुल बाकी: <b>'+
+money(earned-advance)+'</b>';
+
+$('records').innerHTML=list.map(x=>{
+let i=data.indexOf(x);
+return `<div class="record">
+<b>${x.date}</b> — ${x.status==='present'?'Present':x.status==='half'?'Half Day':'Absent'}
+<br>काम: ${esc(x.work)}
+<br>मजदूरी: ${money(x.earned)}
+<br>Advance: ${money(x.advance)}
+<br>बाकी: <b>${money(x.earned-x.advance)}</b>
+<br>Overtime: ${x.ot} घंटे
+<br><span class="small">${esc(x.details)}</span>
+${x.photo?`<img src="${x.photo}">`:''}
+<div class="no-print">
+<button class="blue" onclick="edit(${i})">Edit</button>
+<button class="red" onclick="del(${i})">Delete</button>
+</div></div>`;
+}).join('')||'अभी कोई हाजिरी नहीं है।';
+}
+
+function esc(s){
+return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function csv(){
+let rows=[['Date','Status','Work','Details','Wage','Overtime','Advance','Earning','Balance']];
+data.forEach(x=>rows.push([
+x.date,x.status,x.work,x.details,x.wage,x.ot,x.advance,x.earned,x.earned-x.advance
+]));
+let blob=new Blob(['\ufeff'+rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\n')],{type:'text/csv;charset=utf-8'});
+download(blob,'Sonu-Attendance.csv');
+}
+
+function backup(){
+download(new Blob([JSON.stringify(data)],{type:'application/json'}),'Sonu-Backup.json');
+}
+
+function restore(e){
+let f=e.target.files[0];
+if(!f)return;
+let r=new FileReader();
+r.onload=()=>{
+try{
+let old=JSON.parse(r.result);
+if(!Array.isArray(old))throw Error();
+if(confirm('पुराना डेटा बदलकर बैकअप वापस लाना है?')){
+data=old;saveData();alert('Backup वापस आ गया');
+}
+}catch(err){alert('गलत बैकअप फाइल');}
+};
+r.readAsText(f);
+}
+
+function download(blob,name){
+let a=document.createElement('a');
+a.href=URL.createObjectURL(blob);
+a.download=name;
+a.click();
+URL.revokeObjectURL(a.href);
+}
+
+render();
+</script>
+</body>
+</html>
